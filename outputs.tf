@@ -1,16 +1,3 @@
-output "kubernetes" {
-  description = "Authentication credentials of Kubernetes (full administrator)."
-  value = {
-    cluster_ca_certificate = local.cluster_ca_certificate
-    client_certificate     = local.client_certificate
-    client_key             = local.client_key
-    api_endpoint           = "https://${local.root_server_connection.host}:6443"
-    password               = null
-    username               = null
-  }
-  sensitive = true
-}
-
 output "kube_config" {
   description = "Genereated kubeconfig."
   value = var.generate_ca_certificates == false ? null : yamlencode({
@@ -18,7 +5,7 @@ output "kube_config" {
     clusters = [{
       cluster = {
         certificate-authority-data = base64encode(local.cluster_ca_certificate)
-        server                     = "https://${local.root_server_connection.host}:6443"
+        server                     = "https://${local.root_server.host}:6443"
       }
       name = var.cluster_domain
     }]
@@ -43,34 +30,17 @@ output "kube_config" {
   sensitive = true
 }
 
-output "summary" {
-  description = "Current state of k3s (version & nodes)."
+output "kubernetes" {
+  description = "Authentication credentials of Kubernetes (full administrator)."
   value = {
-    version : local.k3s_version
-    servers : [
-      for key, server in var.servers :
-      {
-        name        = local.servers_metadata[key].name
-        annotations = try(server.annotations, [])
-        labels      = try(server.labels, [])
-        taints      = try(server.taints, [])
-      }
-    ]
-    agents : [
-      for key, agent in var.agents :
-      {
-        name        = local.agents_metadata[key].name
-        annotations = try(agent.annotations, [])
-        labels      = try(agent.labels, [])
-        taints      = try(agent.taints, [])
-      }
-    ]
+    cluster_ca_certificate = local.cluster_ca_certificate
+    client_certificate     = local.client_certificate
+    client_key             = local.client_key
+    api_endpoint           = "https://${local.root_server.host}:6443"
+    password               = null
+    username               = null
   }
-}
-
-output "kubernetes_ready" {
-  description = "Dependency endpoint to synchronize k3s installation and provisioning."
-  value       = null_resource.kubernetes_ready
+  sensitive = true
 }
 
 output "kubernetes_cluster_secret" {

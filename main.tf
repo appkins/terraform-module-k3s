@@ -10,10 +10,40 @@ locals {
   managed_taint_enabled      = contains(var.managed_fields, "taint")
 }
 
-// null_resource used as dependency agregation.
-resource "null_resource" "kubernetes_ready" {
-  depends_on = [
-    null_resource.servers_install, null_resource.servers_drain, null_resource.servers_annotation, null_resource.servers_label, null_resource.servers_taint,
-    null_resource.agents_install, null_resource.agents_drain, null_resource.agents_annotation, null_resource.agents_label, null_resource.agents_taint,
-  ]
+module "node" {
+  for_each = var.servers
+
+  source = "./modules/node"
+
+  root = each.key == local.root_server_key
+  init = each.key == local.root_server_key && length(keys(var.servers)) > 1
+
+  advertise_ip = local.root_server.ip
+
+  k3s_installer = data.http.k3s_installer.response_body
+
+  name  = coalesce(each.value.name, each.key)
+  ip    = each.value.ip
+  host  = coalesce(each.value.host, each.value.ip)
+  token = random_password.k3s_cluster_secret.result
+
+  cidr = var.cidr
+
+  connection = each.value.connection
+
+  certificates = local.certificates_files
+
+  annotations = each.value.annotations
+
+  taints = each.value.taints
+
+  depends_on = [tls_self_signed_cert.kubernetes_ca_certs]
 }
+
+// terraform_data used as dependency agregation.
+/* resource "terraform_data" "kubernetes_ready" {
+  depends_on = [
+    terraform_data.servers_install, terraform_data.servers_drain, terraform_data.servers_annotation, terraform_data.servers_label, terraform_data.servers_taint,
+    terraform_data.agents_install, terraform_data.agents_drain, terraform_data.agents_annotation, terraform_data.agents_label, terraform_data.agents_taint,
+  ]
+} */

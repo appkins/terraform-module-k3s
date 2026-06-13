@@ -1,4 +1,4 @@
-locals {
+/* locals {
   // Some vars use to easily access to the first k3s server values
   root_server_name = keys(var.servers)[0]
 
@@ -121,7 +121,7 @@ locals {
 }
 
 // Install k3s server
-resource "null_resource" "k8s_ca_certificates_install" {
+resource "terraform_data" "k8s_ca_certificates_install" {
   count = length(local.certificates_files)
 
   connection {
@@ -167,11 +167,11 @@ resource "null_resource" "k8s_ca_certificates_install" {
   }
 }
 
-resource "null_resource" "servers_install" {
+resource "terraform_data" "servers_install" {
   for_each = var.servers
 
-  depends_on = [var.depends_on_, null_resource.k8s_ca_certificates_install]
-  triggers = {
+  depends_on = [var.depends_on_, terraform_data.k8s_ca_certificates_install]
+  input = {
     on_immutable_changes = local.servers_metadata[each.key].immutable_fields_hash
     on_new_version       = local.k3s_version
   }
@@ -222,62 +222,62 @@ resource "null_resource" "servers_install" {
 }
 
 // Drain k3s node on destruction in order to safely move all workflows to another node.
-resource "null_resource" "servers_drain" {
+resource "terraform_data" "servers_drain" {
   for_each = var.servers
 
-  depends_on = [null_resource.servers_install]
-  triggers = {
+  depends_on = [terraform_data.servers_install]
+  input = {
     server_name     = local.servers_metadata[split(var.separator, each.key)[0]].name
     connection_json = base64encode(jsonencode(local.root_server_connection))
     drain_timeout   = var.drain_timeout
     kubectl_cmd     = local.kubectl_cmd
   }
-  lifecycle { ignore_changes = [triggers] }
+  lifecycle { ignore_changes = [input] }
 
   connection {
-    type = jsondecode(base64decode(self.triggers.connection_json)).type
+    type = jsondecode(base64decode(self.input.connection_json)).type
 
-    host     = jsondecode(base64decode(self.triggers.connection_json)).host
-    user     = jsondecode(base64decode(self.triggers.connection_json)).user
-    password = jsondecode(base64decode(self.triggers.connection_json)).password
-    port     = jsondecode(base64decode(self.triggers.connection_json)).port
-    timeout  = jsondecode(base64decode(self.triggers.connection_json)).timeout
+    host     = jsondecode(base64decode(self.input.connection_json)).host
+    user     = jsondecode(base64decode(self.input.connection_json)).user
+    password = jsondecode(base64decode(self.input.connection_json)).password
+    port     = jsondecode(base64decode(self.input.connection_json)).port
+    timeout  = jsondecode(base64decode(self.input.connection_json)).timeout
 
-    script_path    = jsondecode(base64decode(self.triggers.connection_json)).script_path
-    private_key    = jsondecode(base64decode(self.triggers.connection_json)).private_key
-    certificate    = jsondecode(base64decode(self.triggers.connection_json)).certificate
-    agent          = jsondecode(base64decode(self.triggers.connection_json)).agent
-    agent_identity = jsondecode(base64decode(self.triggers.connection_json)).agent_identity
-    host_key       = jsondecode(base64decode(self.triggers.connection_json)).host_key
+    script_path    = jsondecode(base64decode(self.input.connection_json)).script_path
+    private_key    = jsondecode(base64decode(self.input.connection_json)).private_key
+    certificate    = jsondecode(base64decode(self.input.connection_json)).certificate
+    agent          = jsondecode(base64decode(self.input.connection_json)).agent
+    agent_identity = jsondecode(base64decode(self.input.connection_json)).agent_identity
+    host_key       = jsondecode(base64decode(self.input.connection_json)).host_key
 
-    https    = jsondecode(base64decode(self.triggers.connection_json)).https
-    insecure = jsondecode(base64decode(self.triggers.connection_json)).insecure
-    use_ntlm = jsondecode(base64decode(self.triggers.connection_json)).use_ntlm
-    cacert   = jsondecode(base64decode(self.triggers.connection_json)).cacert
+    https    = jsondecode(base64decode(self.input.connection_json)).https
+    insecure = jsondecode(base64decode(self.input.connection_json)).insecure
+    use_ntlm = jsondecode(base64decode(self.input.connection_json)).use_ntlm
+    cacert   = jsondecode(base64decode(self.input.connection_json)).cacert
 
-    bastion_host        = jsondecode(base64decode(self.triggers.connection_json)).bastion_host
-    bastion_host_key    = jsondecode(base64decode(self.triggers.connection_json)).bastion_host_key
-    bastion_port        = jsondecode(base64decode(self.triggers.connection_json)).bastion_port
-    bastion_user        = jsondecode(base64decode(self.triggers.connection_json)).bastion_user
-    bastion_password    = jsondecode(base64decode(self.triggers.connection_json)).bastion_password
-    bastion_private_key = jsondecode(base64decode(self.triggers.connection_json)).bastion_private_key
-    bastion_certificate = jsondecode(base64decode(self.triggers.connection_json)).bastion_certificate
+    bastion_host        = jsondecode(base64decode(self.input.connection_json)).bastion_host
+    bastion_host_key    = jsondecode(base64decode(self.input.connection_json)).bastion_host_key
+    bastion_port        = jsondecode(base64decode(self.input.connection_json)).bastion_port
+    bastion_user        = jsondecode(base64decode(self.input.connection_json)).bastion_user
+    bastion_password    = jsondecode(base64decode(self.input.connection_json)).bastion_password
+    bastion_private_key = jsondecode(base64decode(self.input.connection_json)).bastion_private_key
+    bastion_certificate = jsondecode(base64decode(self.input.connection_json)).bastion_certificate
   }
 
   provisioner "remote-exec" {
     when = destroy
     inline = [
-      "${self.triggers.kubectl_cmd} drain ${self.triggers.server_name} --delete-local-data --force --ignore-daemonsets --timeout=${self.triggers.drain_timeout}"
+      "${self.input.kubectl_cmd} drain ${self.input.server_name} --delete-local-data --force --ignore-daemonsets --timeout=${self.input.drain_timeout}"
     ]
   }
 }
 
 // Add/remove manually annotation on k3s server
-resource "null_resource" "servers_annotation" {
+resource "terraform_data" "servers_annotation" {
   for_each = local.server_annotations
 
-  depends_on = [null_resource.servers_install]
-  triggers = {
+  depends_on = [terraform_data.servers_install]
+  input = {
     server_name      = local.servers_metadata[split(var.separator, each.key)[0]].name
     annotation_name  = split(var.separator, each.key)[1]
     on_value_changes = each.value
@@ -285,58 +285,58 @@ resource "null_resource" "servers_annotation" {
     connection_json = base64encode(jsonencode(local.root_server_connection))
     kubectl_cmd     = local.kubectl_cmd
   }
-  lifecycle { ignore_changes = [triggers["connection_json"], triggers["kubectl_cmd"]] }
+  lifecycle { ignore_changes = [input["connection_json"], input["kubectl_cmd"]] }
 
   connection {
-    type = jsondecode(base64decode(self.triggers.connection_json)).type
+    type = jsondecode(base64decode(self.input.connection_json)).type
 
-    host     = jsondecode(base64decode(self.triggers.connection_json)).host
-    user     = jsondecode(base64decode(self.triggers.connection_json)).user
-    password = jsondecode(base64decode(self.triggers.connection_json)).password
-    port     = jsondecode(base64decode(self.triggers.connection_json)).port
-    timeout  = jsondecode(base64decode(self.triggers.connection_json)).timeout
+    host     = jsondecode(base64decode(self.input.connection_json)).host
+    user     = jsondecode(base64decode(self.input.connection_json)).user
+    password = jsondecode(base64decode(self.input.connection_json)).password
+    port     = jsondecode(base64decode(self.input.connection_json)).port
+    timeout  = jsondecode(base64decode(self.input.connection_json)).timeout
 
-    script_path    = jsondecode(base64decode(self.triggers.connection_json)).script_path
-    private_key    = jsondecode(base64decode(self.triggers.connection_json)).private_key
-    certificate    = jsondecode(base64decode(self.triggers.connection_json)).certificate
-    agent          = jsondecode(base64decode(self.triggers.connection_json)).agent
-    agent_identity = jsondecode(base64decode(self.triggers.connection_json)).agent_identity
-    host_key       = jsondecode(base64decode(self.triggers.connection_json)).host_key
+    script_path    = jsondecode(base64decode(self.input.connection_json)).script_path
+    private_key    = jsondecode(base64decode(self.input.connection_json)).private_key
+    certificate    = jsondecode(base64decode(self.input.connection_json)).certificate
+    agent          = jsondecode(base64decode(self.input.connection_json)).agent
+    agent_identity = jsondecode(base64decode(self.input.connection_json)).agent_identity
+    host_key       = jsondecode(base64decode(self.input.connection_json)).host_key
 
-    https    = jsondecode(base64decode(self.triggers.connection_json)).https
-    insecure = jsondecode(base64decode(self.triggers.connection_json)).insecure
-    use_ntlm = jsondecode(base64decode(self.triggers.connection_json)).use_ntlm
-    cacert   = jsondecode(base64decode(self.triggers.connection_json)).cacert
+    https    = jsondecode(base64decode(self.input.connection_json)).https
+    insecure = jsondecode(base64decode(self.input.connection_json)).insecure
+    use_ntlm = jsondecode(base64decode(self.input.connection_json)).use_ntlm
+    cacert   = jsondecode(base64decode(self.input.connection_json)).cacert
 
-    bastion_host        = jsondecode(base64decode(self.triggers.connection_json)).bastion_host
-    bastion_host_key    = jsondecode(base64decode(self.triggers.connection_json)).bastion_host_key
-    bastion_port        = jsondecode(base64decode(self.triggers.connection_json)).bastion_port
-    bastion_user        = jsondecode(base64decode(self.triggers.connection_json)).bastion_user
-    bastion_password    = jsondecode(base64decode(self.triggers.connection_json)).bastion_password
-    bastion_private_key = jsondecode(base64decode(self.triggers.connection_json)).bastion_private_key
-    bastion_certificate = jsondecode(base64decode(self.triggers.connection_json)).bastion_certificate
+    bastion_host        = jsondecode(base64decode(self.input.connection_json)).bastion_host
+    bastion_host_key    = jsondecode(base64decode(self.input.connection_json)).bastion_host_key
+    bastion_port        = jsondecode(base64decode(self.input.connection_json)).bastion_port
+    bastion_user        = jsondecode(base64decode(self.input.connection_json)).bastion_user
+    bastion_password    = jsondecode(base64decode(self.input.connection_json)).bastion_password
+    bastion_private_key = jsondecode(base64decode(self.input.connection_json)).bastion_private_key
+    bastion_certificate = jsondecode(base64decode(self.input.connection_json)).bastion_certificate
   }
 
   provisioner "remote-exec" {
     inline = [
-      "${self.triggers.kubectl_cmd} annotate --overwrite node ${self.triggers.server_name} ${self.triggers.annotation_name}=${self.triggers.on_value_changes}"
+      "${self.input.kubectl_cmd} annotate --overwrite node ${self.input.server_name} ${self.input.annotation_name}=${self.input.on_value_changes}"
     ]
   }
 
   provisioner "remote-exec" {
     when = destroy
     inline = [
-      "${self.triggers.kubectl_cmd} annotate node ${self.triggers.server_name} ${self.triggers.annotation_name}-"
+      "${self.input.kubectl_cmd} annotate node ${self.input.server_name} ${self.input.annotation_name}-"
     ]
   }
 }
 
 // Add/remove manually label on k3s server
-resource "null_resource" "servers_label" {
+resource "terraform_data" "servers_label" {
   for_each = local.server_labels
 
-  depends_on = [null_resource.servers_install]
-  triggers = {
+  depends_on = [terraform_data.servers_install]
+  input = {
     server_name      = local.servers_metadata[split(var.separator, each.key)[0]].name
     label_name       = split(var.separator, each.key)[1]
     on_value_changes = each.value
@@ -344,58 +344,58 @@ resource "null_resource" "servers_label" {
     connection_json = base64encode(jsonencode(local.root_server_connection))
     kubectl_cmd     = local.kubectl_cmd
   }
-  lifecycle { ignore_changes = [triggers["connection_json"], triggers["kubectl_cmd"]] }
+  lifecycle { ignore_changes = [input["connection_json"], input["kubectl_cmd"]] }
 
   connection {
-    type = jsondecode(base64decode(self.triggers.connection_json)).type
+    type = jsondecode(base64decode(self.input.connection_json)).type
 
-    host     = jsondecode(base64decode(self.triggers.connection_json)).host
-    user     = jsondecode(base64decode(self.triggers.connection_json)).user
-    password = jsondecode(base64decode(self.triggers.connection_json)).password
-    port     = jsondecode(base64decode(self.triggers.connection_json)).port
-    timeout  = jsondecode(base64decode(self.triggers.connection_json)).timeout
+    host     = jsondecode(base64decode(self.input.connection_json)).host
+    user     = jsondecode(base64decode(self.input.connection_json)).user
+    password = jsondecode(base64decode(self.input.connection_json)).password
+    port     = jsondecode(base64decode(self.input.connection_json)).port
+    timeout  = jsondecode(base64decode(self.input.connection_json)).timeout
 
-    script_path    = jsondecode(base64decode(self.triggers.connection_json)).script_path
-    private_key    = jsondecode(base64decode(self.triggers.connection_json)).private_key
-    certificate    = jsondecode(base64decode(self.triggers.connection_json)).certificate
-    agent          = jsondecode(base64decode(self.triggers.connection_json)).agent
-    agent_identity = jsondecode(base64decode(self.triggers.connection_json)).agent_identity
-    host_key       = jsondecode(base64decode(self.triggers.connection_json)).host_key
+    script_path    = jsondecode(base64decode(self.input.connection_json)).script_path
+    private_key    = jsondecode(base64decode(self.input.connection_json)).private_key
+    certificate    = jsondecode(base64decode(self.input.connection_json)).certificate
+    agent          = jsondecode(base64decode(self.input.connection_json)).agent
+    agent_identity = jsondecode(base64decode(self.input.connection_json)).agent_identity
+    host_key       = jsondecode(base64decode(self.input.connection_json)).host_key
 
-    https    = jsondecode(base64decode(self.triggers.connection_json)).https
-    insecure = jsondecode(base64decode(self.triggers.connection_json)).insecure
-    use_ntlm = jsondecode(base64decode(self.triggers.connection_json)).use_ntlm
-    cacert   = jsondecode(base64decode(self.triggers.connection_json)).cacert
+    https    = jsondecode(base64decode(self.input.connection_json)).https
+    insecure = jsondecode(base64decode(self.input.connection_json)).insecure
+    use_ntlm = jsondecode(base64decode(self.input.connection_json)).use_ntlm
+    cacert   = jsondecode(base64decode(self.input.connection_json)).cacert
 
-    bastion_host        = jsondecode(base64decode(self.triggers.connection_json)).bastion_host
-    bastion_host_key    = jsondecode(base64decode(self.triggers.connection_json)).bastion_host_key
-    bastion_port        = jsondecode(base64decode(self.triggers.connection_json)).bastion_port
-    bastion_user        = jsondecode(base64decode(self.triggers.connection_json)).bastion_user
-    bastion_password    = jsondecode(base64decode(self.triggers.connection_json)).bastion_password
-    bastion_private_key = jsondecode(base64decode(self.triggers.connection_json)).bastion_private_key
-    bastion_certificate = jsondecode(base64decode(self.triggers.connection_json)).bastion_certificate
+    bastion_host        = jsondecode(base64decode(self.input.connection_json)).bastion_host
+    bastion_host_key    = jsondecode(base64decode(self.input.connection_json)).bastion_host_key
+    bastion_port        = jsondecode(base64decode(self.input.connection_json)).bastion_port
+    bastion_user        = jsondecode(base64decode(self.input.connection_json)).bastion_user
+    bastion_password    = jsondecode(base64decode(self.input.connection_json)).bastion_password
+    bastion_private_key = jsondecode(base64decode(self.input.connection_json)).bastion_private_key
+    bastion_certificate = jsondecode(base64decode(self.input.connection_json)).bastion_certificate
   }
 
   provisioner "remote-exec" {
     inline = [
-      "${self.triggers.kubectl_cmd} label --overwrite node ${self.triggers.server_name} ${self.triggers.label_name}=${self.triggers.on_value_changes}"
+      "${self.input.kubectl_cmd} label --overwrite node ${self.input.server_name} ${self.input.label_name}=${self.input.on_value_changes}"
     ]
   }
 
   provisioner "remote-exec" {
     when = destroy
     inline = [
-      "${self.triggers.kubectl_cmd} label node ${self.triggers.server_name} ${self.triggers.label_name}-"
+      "${self.input.kubectl_cmd} label node ${self.input.server_name} ${self.input.label_name}-"
     ]
   }
 }
 
 // Add/remove manually taint on k3s server
-resource "null_resource" "servers_taint" {
+resource "terraform_data" "servers_taint" {
   for_each = local.server_taints
 
-  depends_on = [null_resource.servers_install]
-  triggers = {
+  depends_on = [terraform_data.servers_install]
+  input = {
     server_name      = local.servers_metadata[split(var.separator, each.key)[0]].name
     taint_name       = split(var.separator, each.key)[1]
     connection_json  = base64encode(jsonencode(local.root_server_connection))
@@ -404,48 +404,49 @@ resource "null_resource" "servers_taint" {
     connection_json = base64encode(jsonencode(local.root_server_connection))
     kubectl_cmd     = local.kubectl_cmd
   }
-  lifecycle { ignore_changes = [triggers["connection_json"], triggers["kubectl_cmd"]] }
+  lifecycle { ignore_changes = [input["connection_json"], input["kubectl_cmd"]] }
 
   connection {
-    type = jsondecode(base64decode(self.triggers.connection_json)).type
+    type = jsondecode(base64decode(self.input.connection_json)).type
 
-    host     = jsondecode(base64decode(self.triggers.connection_json)).host
-    user     = jsondecode(base64decode(self.triggers.connection_json)).user
-    password = jsondecode(base64decode(self.triggers.connection_json)).password
-    port     = jsondecode(base64decode(self.triggers.connection_json)).port
-    timeout  = jsondecode(base64decode(self.triggers.connection_json)).timeout
+    host     = jsondecode(base64decode(self.input.connection_json)).host
+    user     = jsondecode(base64decode(self.input.connection_json)).user
+    password = jsondecode(base64decode(self.input.connection_json)).password
+    port     = jsondecode(base64decode(self.input.connection_json)).port
+    timeout  = jsondecode(base64decode(self.input.connection_json)).timeout
 
-    script_path    = jsondecode(base64decode(self.triggers.connection_json)).script_path
-    private_key    = jsondecode(base64decode(self.triggers.connection_json)).private_key
-    certificate    = jsondecode(base64decode(self.triggers.connection_json)).certificate
-    agent          = jsondecode(base64decode(self.triggers.connection_json)).agent
-    agent_identity = jsondecode(base64decode(self.triggers.connection_json)).agent_identity
-    host_key       = jsondecode(base64decode(self.triggers.connection_json)).host_key
+    script_path    = jsondecode(base64decode(self.input.connection_json)).script_path
+    private_key    = jsondecode(base64decode(self.input.connection_json)).private_key
+    certificate    = jsondecode(base64decode(self.input.connection_json)).certificate
+    agent          = jsondecode(base64decode(self.input.connection_json)).agent
+    agent_identity = jsondecode(base64decode(self.input.connection_json)).agent_identity
+    host_key       = jsondecode(base64decode(self.input.connection_json)).host_key
 
-    https    = jsondecode(base64decode(self.triggers.connection_json)).https
-    insecure = jsondecode(base64decode(self.triggers.connection_json)).insecure
-    use_ntlm = jsondecode(base64decode(self.triggers.connection_json)).use_ntlm
-    cacert   = jsondecode(base64decode(self.triggers.connection_json)).cacert
+    https    = jsondecode(base64decode(self.input.connection_json)).https
+    insecure = jsondecode(base64decode(self.input.connection_json)).insecure
+    use_ntlm = jsondecode(base64decode(self.input.connection_json)).use_ntlm
+    cacert   = jsondecode(base64decode(self.input.connection_json)).cacert
 
-    bastion_host        = jsondecode(base64decode(self.triggers.connection_json)).bastion_host
-    bastion_host_key    = jsondecode(base64decode(self.triggers.connection_json)).bastion_host_key
-    bastion_port        = jsondecode(base64decode(self.triggers.connection_json)).bastion_port
-    bastion_user        = jsondecode(base64decode(self.triggers.connection_json)).bastion_user
-    bastion_password    = jsondecode(base64decode(self.triggers.connection_json)).bastion_password
-    bastion_private_key = jsondecode(base64decode(self.triggers.connection_json)).bastion_private_key
-    bastion_certificate = jsondecode(base64decode(self.triggers.connection_json)).bastion_certificate
+    bastion_host        = jsondecode(base64decode(self.input.connection_json)).bastion_host
+    bastion_host_key    = jsondecode(base64decode(self.input.connection_json)).bastion_host_key
+    bastion_port        = jsondecode(base64decode(self.input.connection_json)).bastion_port
+    bastion_user        = jsondecode(base64decode(self.input.connection_json)).bastion_user
+    bastion_password    = jsondecode(base64decode(self.input.connection_json)).bastion_password
+    bastion_private_key = jsondecode(base64decode(self.input.connection_json)).bastion_private_key
+    bastion_certificate = jsondecode(base64decode(self.input.connection_json)).bastion_certificate
   }
 
   provisioner "remote-exec" {
     inline = [
-      "${self.triggers.kubectl_cmd} taint node ${self.triggers.server_name} ${self.triggers.taint_name}=${self.triggers.on_value_changes} --overwrite"
+      "${self.input.kubectl_cmd} taint node ${self.input.server_name} ${self.input.taint_name}=${self.input.on_value_changes} --overwrite"
     ]
   }
 
   provisioner "remote-exec" {
     when = destroy
     inline = [
-      "${self.triggers.kubectl_cmd} taint node ${self.triggers.server_name} ${self.triggers.taint_name}-"
+      "${self.input.kubectl_cmd} taint node ${self.input.server_name} ${self.input.taint_name}-"
     ]
   }
 }
+ */

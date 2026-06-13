@@ -1,11 +1,14 @@
 // Fetch the last version of k3s
 data "http" "k3s_version" {
   url = "https://update.k3s.io/v1-release/channels"
+  request_headers = {
+    Accept = "application/json"
+  }
 }
 
 // Fetch the k3s installation script
 data "http" "k3s_installer" {
-  url = "https://raw.githubusercontent.com/rancher/k3s/${jsondecode(data.http.k3s_version.response_body).data[1].latest}/install.sh"
+  url = "https://raw.githubusercontent.com/rancher/k3s/${local.k3s_version}/install.sh"
 }
 
 locals {
